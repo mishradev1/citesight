@@ -1,0 +1,7 @@
+# CiteSight golden eval set — one JSON object per line.
+# relevant_record_ids look like "<TICKER>-<FORM>-<YYYY-MM-DD>:p<N>". After you run
+# scripts/ingest_filings.py, open data/pages.jsonl to find each page's record_id and
+# fill these in with the pages that actually answer the question.
+{"question": "What were total net sales for the most recent fiscal year?", "relevant_record_ids": ["AAPL-10-K-2023-11-03:p12"], "doc_id": "AAPL-10-K-2023-11-03"}
+{"question": "What principal risk factors does the company disclose?", "relevant_record_ids": ["AAPL-10-K-2023-11-03:p5", "AAPL-10-K-2023-11-03:p6"], "doc_id": "AAPL-10-K-2023-11-03"}
+{"question": "How much did the company spend on research and development?", "relevant_record_ids": ["AAPL-10-K-2023-11-03:p14"], "doc_id": "AAPL-10-K-2023-11-03"}
