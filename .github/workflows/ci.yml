@@ -1,0 +1,22 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests
+      - run: pytest -q
+
+  # Upgrade path — the LLMOps "eval gate": once you have a stable ingested corpus
+  # and a filled-in golden set, run scripts/run_eval.py here and fail the job if
+  # recall@5 / faithfulness drop below a threshold. That regression gate is the
+  # story recruiters want to hear.
