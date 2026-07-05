@@ -16,10 +16,12 @@ class Settings(BaseSettings):
     sec_user_agent: str = Field(default="CiteSight/0.1 (set CITESIGHT_SEC_USER_AGENT)")
     sec_request_delay_s: float = 0.2  # polite throttle; SEC's ceiling is 10 req/s
 
-    # LLM roles. Defaults to the latest Claude models.
+    # LLM provider + roles. Defaults to Gemini (free tier via Google AI Studio).
+    llm_provider: str = "gemini"  # gemini | anthropic | stub
+    google_api_key: str | None = None
     anthropic_api_key: str | None = None
-    synth_model: str = "claude-sonnet-5"
-    judge_model: str = "claude-opus-4-8"
+    synth_model: str = "gemini-2.5-flash"
+    judge_model: str = "gemini-2.5-flash"
 
     # storage / infra
     data_dir: Path = Path("data")
@@ -37,8 +39,18 @@ class Settings(BaseSettings):
     max_verify_attempts: int = 2
 
     @property
+    def active_provider(self) -> str:
+        """The provider we can actually call, given which keys are set."""
+        provider = self.llm_provider.lower()
+        if provider == "gemini" and self.google_api_key:
+            return "gemini"
+        if provider == "anthropic" and self.anthropic_api_key:
+            return "anthropic"
+        return "stub"
+
+    @property
     def has_llm(self) -> bool:
-        return bool(self.anthropic_api_key)
+        return self.active_provider != "stub"
 
 
 @lru_cache

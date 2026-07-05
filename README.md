@@ -47,8 +47,10 @@ curl.exe -X POST localhost:8000/query -H "content-type: application/json" `
   -d '{"question":"What were total net sales?"}'
 ```
 
-The baseline runs with **no API key** (stub synthesis). Set `CITESIGHT_ANTHROPIC_API_KEY`
-in `.env` for real Claude answers with inline `[doc_id p.N]` citations.
+The baseline runs with **no API key** (stub synthesis). For real answers with inline
+`[doc_id p.N]` citations, set `CITESIGHT_GOOGLE_API_KEY` in `.env` — a **free** Gemini
+key from [Google AI Studio](https://aistudio.google.com/apikey). The LLM layer is
+pluggable (`llm.py`); Anthropic is also supported via `CITESIGHT_LLM_PROVIDER=anthropic`.
 
 Run the tests:
 
@@ -96,9 +98,10 @@ Each item below is stubbed behind an interface so nothing upstream changes:
 2. **The A/B table.** `evaluation/harness.compare_ab` already runs multiple systems over
    the same queries — add the ColPali retriever and publish "visual vs. text RAG."
 3. **LLM-judge verifier.** Replace the groundedness heuristic in `agents/nodes.verify`
-   with a `judge_model` (Claude Opus) rubric score.
+   with a `judge_model` rubric score (via the pluggable `llm.py` layer).
 4. **LLMOps.** Add Langfuse tracing around graph nodes, a per-query cost/latency
-   dashboard, a semantic cache, and model routing (Sonnet synthesis, open-VLM fallback).
+   dashboard, a semantic cache, and model routing (cheap default model + a stronger
+   model for hard queries).
 5. **Eval gate in CI.** Extend `.github/workflows/ci.yml` to run `run_eval.py` and fail
    on metric regressions.
 
@@ -108,5 +111,5 @@ Each item below is stubbed behind an interface so nothing upstream changes:
 
 - SEC requires a descriptive `User-Agent` ("Name email"); requests without one are
   rejected. Set `CITESIGHT_SEC_USER_AGENT` in `.env`.
-- Models default to the latest Claude (`claude-sonnet-5` for synthesis,
-  `claude-opus-4-8` for the judge).
+- LLM provider defaults to Gemini (`gemini-2.5-flash`, free tier) through a pluggable
+  layer (`llm.py`); switch to Anthropic with `CITESIGHT_LLM_PROVIDER=anthropic`.

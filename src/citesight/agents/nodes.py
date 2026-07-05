@@ -1,13 +1,14 @@
 """LangGraph node functions: plan -> retrieve -> synthesize -> verify.
 
-Runs end-to-end with no API key (stub synthesis) so the graph is demonstrable
-offline. Set CITESIGHT_ANTHROPIC_API_KEY for real Claude synthesis.
+Runs end-to-end with no API key (stub synthesis) so the graph is demonstrable offline.
+Set a provider key (default: CITESIGHT_GOOGLE_API_KEY for Gemini) for real synthesis.
 """
 
 from __future__ import annotations
 
 from citesight.agents.state import Citation, GraphState
 from citesight.config import get_settings
+from citesight.llm import get_llm_client
 from citesight.logging import get_logger
 from citesight.retrieval.hybrid import HybridRetriever
 
@@ -22,6 +23,11 @@ _SYNTH_SYSTEM = (
 
 def make_nodes(retriever: HybridRetriever) -> dict:
     settings = get_settings()
+    cache: dict = {}
+
+    def _client():
+        # Built once per graph, lazily, so provider SDKs load only when needed.
+        return cache.setdefault("llm", get_llm_client(settings, settings.synth_model))
 
     def plan(state: GraphState) -> GraphState:
         # Baseline: pass-through. Upgrade: LLM query decomposition / routing.
@@ -44,27 +50,8 @@ def make_nodes(retriever: HybridRetriever) -> dict:
             {"doc_id": h.record.doc_id, "page_no": h.record.page_no, "source_url": h.record.source_url}
             for h in hits[:3]
         ]
-
-        if not settings.has_llm:
-            top = hits[0].record.text[:300] if hits else "no results"
-            answer = (
-                "(stub answer — set CITESIGHT_ANTHROPIC_API_KEY for real synthesis) "
-                f"Top passage for {state['question']!r}: {top}"
-            )
-            return {"answer": answer, "citations": citations}
-
-        import anthropic
-
-        client = anthropic.Anthropic(api_key=settings.anthropic_api_key)
-        message = client.messages.create(
-            model=settings.synth_model,
-            max_tokens=1024,
-            system=_SYNTH_SYSTEM,
-            messages=[
-                {"role": "user", "content": f"Question: {state['question']}\n\nPage excerpts:\n{context}"}
-            ],
-        )
-        answer = "".join(block.text for block in message.content if block.type == "text")
+        user = f"Question: {state['question']}\n\nPage excerpts:\n{context}"
+        answer = _client().complete(_SYNTH_SYSTEM, user)
         return {"answer": answer, "citations": citations}
 
     def verify(state: GraphState) -> GraphState:
