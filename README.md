@@ -1,0 +1,99 @@
+# CiteSight
+
+Visually-grounded document intelligence: ask natural-language questions over real
+SEC filings (and, later, arXiv papers) and get answers that cite the exact page the
+evidence came from. Built to demonstrate production AI-engineering patterns — RAG, a
+LangGraph multi-agent graph with a self-correcting verifier, an eval harness, and an
+LLMOps-ready shape — not an API wrapper.
+
+This repo ships a **runnable baseline** (real EDGAR ingestion → BM25 retrieval →
+plan/retrieve/synthesize/verify graph → tested eval harness → FastAPI). The
+distinctive parts — late-interaction **visual retrieval (ColPali)** and a vector DB —
+are wired as clearly marked interfaces so you can build up to them without a GPU.
+
+## Architecture
+
+```
+SEC EDGAR / arXiv                       (data sources)
+      │
+      ▼   offline: parse → paginate → index
+  BM25 text index  ── upgrade → + ColPali visual index (Qdrant multi-vector)
+      │
+      ▼   online: LangGraph state machine
+  plan → retrieve → synthesize (Claude) → verify ──grounded?──► answer + page citations
+             ▲______________________________________│  no → re-retrieve (wider k)
+
+  cross-cutting: eval harness (recall@k, MRR, nDCG, A/B) · LLMOps (traces, cost, cache)
+```
+
+## Quickstart (Windows PowerShell)
+
+```powershell
+py -3.12 -m venv .venv            # 3.12 recommended; some ML wheels lag on 3.14
+.\.venv\Scripts\Activate.ps1
+pip install -e ".[dev]"
+
+Copy-Item .env.example .env       # then edit CITESIGHT_SEC_USER_AGENT (SEC requires it)
+
+python scripts\ingest_filings.py --ticker AAPL --form 10-K --limit 1
+python scripts\run_eval.py
+uvicorn citesight.api.main:app --reload
+```
+
+Then:
+
+```powershell
+curl.exe -X POST localhost:8000/query -H "content-type: application/json" `
+  -d '{"question":"What were total net sales?"}'
+```
+
+The baseline runs with **no API key** (stub synthesis). Set `CITESIGHT_ANTHROPIC_API_KEY`
+in `.env` for real Claude answers with inline `[doc_id p.N]` citations.
+
+Run the tests:
+
+```powershell
+pytest -q
+```
+
+## Project layout
+
+```
+src/citesight/
+  config.py            settings (pydantic-settings)
+  ingestion/           EDGAR client, HTML/PDF parsing, ingest pipeline
+  indexing/            PageRecord + BM25 index; embedding interfaces (dense/visual)
+  retrieval/           HybridRetriever facade + RRF fusion
+  agents/              LangGraph state, nodes, compiled graph
+  evaluation/          ranking metrics, golden-set loader, eval harness (A/B)
+  api/                 FastAPI app (/health, /ingest, /query)
+scripts/               ingest_filings.py, run_eval.py
+evals/                 golden_set.sample.jsonl
+tests/                 metrics, EDGAR URL building, HTML parsing
+```
+
+## Upgrade path (turns the baseline into the portfolio piece)
+
+Each item below is stubbed behind an interface so nothing upstream changes:
+
+1. **Visual retrieval (the differentiator).** Render filing pages to PNG
+   (`ingestion/documents.py` already supports `render_images`), embed with ColPali /
+   ColQwen2 (`indexing/embeddings.ColPaliEmbedder`), store multi-vectors in Qdrant, and
+   add it as a second retriever fused with BM25 via RRF in `retrieval/hybrid.py`.
+2. **The A/B table.** `evaluation/harness.compare_ab` already runs multiple systems over
+   the same queries — add the ColPali retriever and publish "visual vs. text RAG."
+3. **LLM-judge verifier.** Replace the groundedness heuristic in `agents/nodes.verify`
+   with a `judge_model` (Claude Opus) rubric score.
+4. **LLMOps.** Add Langfuse tracing around graph nodes, a per-query cost/latency
+   dashboard, a semantic cache, and model routing (Sonnet synthesis, open-VLM fallback).
+5. **Eval gate in CI.** Extend `.github/workflows/ci.yml` to run `run_eval.py` and fail
+   on metric regressions.
+
+`docker compose up -d` starts Qdrant + Postgres/pgvector for steps 1 and 4.
+
+## Notes
+
+- SEC requires a descriptive `User-Agent` ("Name email"); requests without one are
+  rejected. Set `CITESIGHT_SEC_USER_AGENT` in `.env`.
+- Models default to the latest Claude (`claude-sonnet-5` for synthesis,
+  `claude-opus-4-8` for the judge).
