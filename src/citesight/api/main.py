@@ -12,7 +12,7 @@ from citesight.agents.graph import build_graph
 from citesight.config import get_settings
 from citesight.indexing.stores import InMemoryBM25Index
 from citesight.ingestion.pipeline import ingest_ticker
-from citesight.retrieval.hybrid import HybridRetriever
+from citesight.retrieval.hybrid import build_hybrid_retriever
 
 _state: dict = {}
 
@@ -22,7 +22,7 @@ async def lifespan(_app: FastAPI):
     settings = get_settings()
     index_path = settings.data_dir / "pages.jsonl"
     index = InMemoryBM25Index.load(index_path) if index_path.exists() else InMemoryBM25Index()
-    retriever = HybridRetriever(index)
+    retriever = build_hybrid_retriever(index, settings)
     _state.update(settings=settings, index=index, retriever=retriever, graph=build_graph(retriever))
     yield
     _state.clear()

@@ -21,10 +21,16 @@ class Settings(BaseSettings):
     synth_model: str = "claude-sonnet-5"
     judge_model: str = "claude-opus-4-8"
 
-    # storage / infra (optional until the dense/visual upgrade path is wired)
+    # storage / infra
     data_dir: Path = Path("data")
     qdrant_url: str | None = None
     database_url: str | None = None
+
+    # visual retrieval (ColPali + Qdrant). Off by default; needs the ml/stores extras.
+    enable_visual: bool = False
+    visual_model: str = "vidore/colqwen2-v1.0"
+    visual_dim: int = 128
+    qdrant_collection: str = "citesight_pages"
 
     # retrieval / agent
     top_k: int = 8

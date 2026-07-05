@@ -76,10 +76,23 @@ tests/                 metrics, EDGAR URL building, HTML parsing
 
 Each item below is stubbed behind an interface so nothing upstream changes:
 
-1. **Visual retrieval (the differentiator).** Render filing pages to PNG
-   (`ingestion/documents.py` already supports `render_images`), embed with ColPali /
-   ColQwen2 (`indexing/embeddings.ColPaliEmbedder`), store multi-vectors in Qdrant, and
-   add it as a second retriever fused with BM25 via RRF in `retrieval/hybrid.py`.
+1. **Visual retrieval (the differentiator) — implemented.** ColPali/ColQwen2 embeds
+   rendered page images (`indexing/embeddings.ColPaliEmbedder`), stored as Qdrant
+   multi-vectors with the MAX_SIM comparator (`indexing/visual_store.QdrantVisualStore`)
+   and fused with BM25 via RRF (`retrieval/hybrid.py`). A pure-numpy `InMemoryVisualIndex`
+   is available for tests/small demos. Enable it (needs a GPU — or run on Modal / HF
+   Endpoints — plus a running Qdrant):
+
+   ```powershell
+   pip install -e ".[ml,stores]"
+   docker compose up -d
+   python scripts\ingest_filings.py --ticker AAPL --render   # render page images (PDF sources)
+   python scripts\build_visual_index.py                      # ColPali embed -> Qdrant
+   $env:CITESIGHT_ENABLE_VISUAL = "true"; uvicorn citesight.api.main:app --reload
+   ```
+
+   Remaining gap: most EDGAR 10-Ks are HTML, so feeding them into the visual index needs
+   an HTML→PNG render step (Playwright). PDF sources (and arXiv papers) render today.
 2. **The A/B table.** `evaluation/harness.compare_ab` already runs multiple systems over
    the same queries — add the ColPali retriever and publish "visual vs. text RAG."
 3. **LLM-judge verifier.** Replace the groundedness heuristic in `agents/nodes.verify`
