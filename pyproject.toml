@@ -30,6 +30,8 @@ dependencies = [
 ml = ["torch>=2.2", "transformers>=4.44", "colpali-engine>=0.3", "pillow>=10.0", "sentence-transformers>=3.0"]
 # Production stores for the dense/visual upgrade path.
 stores = ["qdrant-client>=1.11", "psycopg[binary]>=3.2", "pgvector>=0.3"]
+# HTML->PNG rendering for feeding EDGAR HTML filings into the visual index.
+render = ["playwright>=1.40"]
 # LLM-graded answer metrics.
 eval = ["ragas>=0.2", "datasets>=2.20"]
 dev = ["pytest>=8.2", "pytest-asyncio>=0.23", "ruff>=0.6", "mypy>=1.11"]

@@ -109,7 +109,38 @@ def _parse_pdf(
     return ParsedDocument(doc_id, source_url, form, pages)
 
 
-def parse_filing(doc_id: str, source_url: str, form: str, raw: bytes, **pdf_kwargs) -> ParsedDocument:
-    if source_url.lower().endswith(".pdf") or raw[:5] == b"%PDF-":
-        return _parse_pdf(doc_id, source_url, form, raw, **pdf_kwargs)
+def render_url_to_pdf(url: str) -> bytes:
+    """Render a live HTML filing to PDF with headless Chromium (resolves relative
+    assets, so tables/figures look right). Requires the ``render`` extra:
+
+        pip install -e ".[render]" && playwright install chromium
+    """
+    from playwright.sync_api import sync_playwright  # lazy
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            page = browser.new_page()
+            page.goto(url, wait_until="networkidle", timeout=60_000)
+            return page.pdf(format="Letter", print_background=True)
+        finally:
+            browser.close()
+
+
+def parse_filing(
+    doc_id: str,
+    source_url: str,
+    form: str,
+    raw: bytes,
+    render_images: bool = False,
+    image_dir: str | Path | None = None,
+) -> ParsedDocument:
+    is_pdf = source_url.lower().endswith(".pdf") or raw[:5] == b"%PDF-"
+    if is_pdf:
+        return _parse_pdf(doc_id, source_url, form, raw, render_images=render_images, image_dir=image_dir)
+    if render_images:
+        # HTML + visual retrieval: render the live page to PDF, then treat it as a PDF
+        # so page images and text come from the same rendered layout.
+        pdf_bytes = render_url_to_pdf(source_url)
+        return _parse_pdf(doc_id, source_url, form, pdf_bytes, render_images=True, image_dir=image_dir)
     return _parse_html(doc_id, source_url, form, raw)
