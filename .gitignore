@@ -9,6 +9,7 @@ venv/
 .env
 dist/
 build/
+.claude
 
 # ingested filings and rendered page images are not committed
 data/*
