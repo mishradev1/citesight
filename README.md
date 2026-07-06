@@ -93,12 +93,15 @@ Each item below is stubbed behind an interface so nothing upstream changes:
    $env:CITESIGHT_ENABLE_VISUAL = "true"; uvicorn citesight.api.main:app --reload
    ```
 
-   Remaining gap: most EDGAR 10-Ks are HTML, so feeding them into the visual index needs
-   an HTML→PNG render step (Playwright). PDF sources (and arXiv papers) render today.
+   HTML filings (most 10-Ks) are rendered to page images via headless Chromium — install
+   the render extra (`pip install -e ".[render]" && playwright install chromium`) and
+   ingest with `--render`. PDF sources (and arXiv papers) render without a browser.
 2. **The A/B table.** `evaluation/harness.compare_ab` already runs multiple systems over
    the same queries — add the ColPali retriever and publish "visual vs. text RAG."
-3. **LLM-judge verifier.** Replace the groundedness heuristic in `agents/nodes.verify`
-   with a `judge_model` rubric score (via the pluggable `llm.py` layer).
+3. **LLM-judge verifier — implemented.** `agents/nodes.verify` scores answer
+   groundedness with an `LLMJudge` (`evaluation/judge.py`) using the `judge_model`
+   (Gemini by default); a low score drives the graph's self-correct retry. Falls back to
+   accepting when no LLM key is set, so the offline baseline still runs.
 4. **LLMOps.** Add Langfuse tracing around graph nodes, a per-query cost/latency
    dashboard, a semantic cache, and model routing (cheap default model + a stronger
    model for hard queries).

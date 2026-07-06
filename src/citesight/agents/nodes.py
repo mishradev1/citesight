@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from citesight.agents.state import Citation, GraphState
 from citesight.config import get_settings
+from citesight.evaluation.judge import LLMJudge
 from citesight.llm import get_llm_client
 from citesight.logging import get_logger
 from citesight.retrieval.hybrid import HybridRetriever
@@ -28,6 +29,9 @@ def make_nodes(retriever: HybridRetriever) -> dict:
     def _client():
         # Built once per graph, lazily, so provider SDKs load only when needed.
         return cache.setdefault("llm", get_llm_client(settings, settings.synth_model))
+
+    def _judge() -> LLMJudge:
+        return cache.setdefault("judge", LLMJudge(settings))
 
     def plan(state: GraphState) -> GraphState:
         # Baseline: pass-through. Upgrade: LLM query decomposition / routing.
@@ -55,15 +59,22 @@ def make_nodes(retriever: HybridRetriever) -> dict:
         return {"answer": answer, "citations": citations}
 
     def verify(state: GraphState) -> GraphState:
-        # Groundedness heuristic: the answer must reference a retrieved page.
-        # TODO(verifier): replace with an LLM-judge groundedness score (judge_model).
         answer = state.get("answer", "")
         hits = state.get("hits", [])
-        grounded = (not settings.has_llm) or any(f"p.{h.record.page_no}" in answer for h in hits)
-        return {
-            "verified": bool(grounded),
-            "attempts": state.get("attempts", 0) + 1,
-            "k": state.get("k", settings.top_k) * 2,  # widen on the self-correct retry
-        }
+        attempts = state.get("attempts", 0) + 1
+        wider_k = state.get("k", settings.top_k) * 2  # widen on the self-correct retry
+
+        if not settings.has_llm:
+            # Offline stub: accept so the graph doesn't loop pointlessly.
+            return {"verified": True, "attempts": attempts, "groundedness": 1.0,
+                    "verify_reason": "stub (no LLM configured)", "k": wider_k}
+
+        context = "\n\n".join(
+            f"[{h.record.doc_id} p.{h.record.page_no}] {h.record.text[:800]}" for h in hits
+        )
+        verdict = _judge().grounded(state["question"], answer, context)
+        log.info("verifier: grounded=%s score=%.2f", verdict.grounded, verdict.score)
+        return {"verified": verdict.grounded, "attempts": attempts,
+                "groundedness": verdict.score, "verify_reason": verdict.reason, "k": wider_k}
 
     return {"plan": plan, "retrieve": retrieve, "synthesize": synthesize, "verify": verify}

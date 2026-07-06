@@ -20,3 +20,5 @@ class GraphState(TypedDict, total=False):
     answer: str
     citations: list[Citation]
     verified: bool
+    groundedness: float
+    verify_reason: str

@@ -67,5 +67,7 @@ async def query(req: QueryRequest) -> dict:
         "answer": result.get("answer"),
         "citations": result.get("citations", []),
         "verified": result.get("verified"),
+        "groundedness": result.get("groundedness"),
+        "verify_reason": result.get("verify_reason"),
         "attempts": result.get("attempts"),
     }
